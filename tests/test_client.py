@@ -176,6 +176,25 @@ async def test_send_retry_waits_for_full_server_cooldown(monkeypatch):
     assert len(meta.calls("messages")) == 2
 
 
+@pytest.mark.parametrize("header", ["inf", "-inf", "nan", "1e400"])
+def test_non_finite_retry_after_is_ignored(header):
+    assert c._retry_after(error_response(429, 130429, {"Retry-After": header})) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("header", ["inf", "1e400"])
+async def test_non_finite_retry_after_uses_default_cooldown(header):
+    now = [100.0]
+    meta = FakeMeta()
+    meta.queue("messages", error_response(429, 130429, {"Retry-After": header}))
+    api = meta.client()
+    api.limits["messages"] = c.RateWindow(3, clock=lambda: now[0])
+    with pytest.raises(c.RateLimited) as caught:
+        await api.send_text(CREATOR, "x")
+    assert caught.value.retry_after is None
+    assert api.limits["messages"].delay() == pytest.approx(10.0)
+
+
 def test_client_requires_key():
     with pytest.raises(ValueError):
         c.AgentPlatformClient("")
