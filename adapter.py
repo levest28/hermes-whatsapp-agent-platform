@@ -1514,12 +1514,16 @@ class WhatsAppAgentPlatformAdapter(BasePlatformAdapter):
 
     def _display_name(self, sender: str) -> str | None:
         name = self._names.get(sender)
-        if name is not None:
+        if valid_creator_name(name):
             return name
         state = self._state
-        if state is not None and sender == state.creator == state.creator_name_id:
+        if (
+            state is not None
+            and sender == state.creator == state.creator_name_id
+            and valid_creator_name(state.creator_name)
+        ):
             return state.creator_name
-        return None
+        return name
 
 
 # ---------------------------------------------------------------- registration

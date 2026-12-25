@@ -228,13 +228,14 @@ async def test_name_updates_and_invalid_names_do_not_replace_saved_name(tmp_path
     adapter = WhatsAppAgentPlatformAdapter(PlatformConfig())
     adapter._state = PollState(tmp_path / "state.json")
     adapter._client = meta.client(unthrottled=True)
+    events = []
 
     async def capture(event):
-        pass
+        events.append(event)
 
     adapter.handle_message = capture
     try:
-        for index, name in enumerate(["Alex", "Renée", "", "bad\nname", "x" * 257], 1):
+        for index, name in enumerate(["Alex", "Renée", "", "   ", "bad\nname", "x" * 257], 1):
             await adapter._process(
                 parse_updates(
                     updates_response(
@@ -245,6 +246,10 @@ async def test_name_updates_and_invalid_names_do_not_replace_saved_name(tmp_path
                 )
             )
             expected = "Alex" if index == 1 else "Renée"
+            event = events[-1]
+            assert event.user_name == expected
+            assert event.source.user_name == expected and event.source.chat_name == expected
+            assert (await adapter.get_chat_info(CREATOR))["name"] == expected
             assert PollState.load(adapter._state.path).creator_name == expected
             assert json.loads(adapter._state.path.read_text())["creator_name"] == expected
     finally:
