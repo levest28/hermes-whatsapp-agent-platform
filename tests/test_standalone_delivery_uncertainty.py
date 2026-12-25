@@ -172,3 +172,22 @@ async def test_media_only_acknowledged_delivery_preserves_success(meta, attachme
     assert "outcome unknown" in warning and "may have arrived" in warning
     assert len(meta.sent_media) == 2
     assert len(meta.calls("messages")) == 2 and len(meta.calls("media_upload")) == 2
+
+
+@pytest.mark.asyncio
+async def test_deadline_while_waiting_to_retry_is_not_an_unknown_delivery(meta, attachment, monkeypatch):
+    monkeypatch.setattr(mod, "STANDALONE_MEDIA_DEADLINE", 1.2)
+
+    async def slow_rate_limit(request):
+        await asyncio.sleep(0.6)
+        return error_response(429, 130429, {"Retry-After": "0.7"})
+
+    meta.queue("messages", slow_rate_limit)
+    result = await mod._standalone_send(None, "self", "", media_files=[attachment])
+    assert not result.get("success") and "media_delivered" not in result
+    assert result["error"].startswith("no attachment could be delivered: ")
+    assert "could not be confirmed" not in result["error"]
+    [warning] = result["warnings"]
+    assert warning.startswith("attachment 1 of 1 (chart.png) not sent:")
+    assert "time limit" in warning and "outcome unknown" not in warning and "may have arrived" not in warning
+    assert len(meta.calls("messages")) == 1
